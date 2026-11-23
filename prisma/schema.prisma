@@ -38,6 +38,14 @@ enum CaseStatus {
   CANCELLED
   ON_HOLD
 }
+enum AuditType {
+  MEDICAL_AUDIT
+  MORTALITY_AUDIT
+  TELE_AUDIT
+  PRE_AUTH_AUDIT
+  CPD_AUDIT
+  HOSPITAL_CASE_AUDIT
+}
 enum JobStatus {
   PENDING
   PROCESSING
@@ -62,6 +70,7 @@ model User {
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
   doctor             Doctor?
+  assignmentsCreated CaseAssignment[] @relation("AssignmentCreator")
   uploadedBatches    AuditBatch[] @relation("BatchUploader")
   auditLogs          AuditLog[]
   notifications      Notification[]
@@ -80,11 +89,14 @@ model Doctor {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   cases       AuditCase[]
   assignments AssignmentHistory[] @relation("AssignedDoctor")
+  caseAssignments CaseAssignment[]
 }
 
+// One Excel upload of cases into an audit type (shown as "Upload history").
 model AuditBatch {
   id          String      @id
   name        String
+  type        AuditType   @default(MEDICAL_AUDIT)
   status      BatchStatus @default(UPLOADED)
   deadline    DateTime?
   sourceFile  String?
@@ -99,6 +111,7 @@ model AuditBatch {
   cases       AuditCase[]
   importJobs  ImportJob[]
   @@index([status, deadline])
+  @@index([type, uploadedAt])
 }
 
 model AuditCase {
@@ -106,6 +119,10 @@ model AuditCase {
   batchId        String
   doctorId       String?
   claimId        String?
+  auditType      AuditType  @default(MEDICAL_AUDIT)
+  caseDate       DateTime?  @db.Date
+  assignmentId   String?
+  dueDate        DateTime?  @db.Date
   hospital       String
   patient        String?
   packageName    String?
@@ -120,6 +137,7 @@ model AuditCase {
   updatedAt      DateTime   @updatedAt
   batch          AuditBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
   doctor         Doctor?    @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  assignment     CaseAssignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
   response       AuditResponse?
   attachments    Attachment[]
   statusHistory  StatusHistory[]
@@ -129,6 +147,27 @@ model AuditCase {
   @@index([doctorId, status])
   @@index([hospital])
   @@index([claimId])
+  @@index([auditType, caseDate])
+  @@index([doctorId, auditType, caseDate])
+  @@index([assignmentId])
+}
+
+// One split decision: "give N cases of this audit type to this doctor, due on this date".
+model CaseAssignment {
+  id           String      @id @default(cuid())
+  auditType    AuditType
+  doctorId     String
+  caseCount    Int
+  dueDate      DateTime    @db.Date
+  reason       String?
+  fromDoctorId String?
+  createdById  String
+  createdAt    DateTime    @default(now())
+  doctor       Doctor      @relation(fields: [doctorId], references: [id])
+  createdBy    User        @relation("AssignmentCreator", fields: [createdById], references: [id])
+  cases        AuditCase[]
+  @@index([auditType, doctorId])
+  @@index([doctorId, dueDate])
 }
 
 model AuditResponse {

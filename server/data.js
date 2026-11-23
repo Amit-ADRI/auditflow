@@ -1,3 +1,88 @@
+export const auditTypes = ['Medical Audit','Mortality Audit','Tele Audit','Pre Auth Audit','CPD Audit','Hospital Case Audit']
+
+const pad = n => String(n).padStart(2,'0')
+const lastDay = (y,m) => new Date(y, m, 0).getDate()
+const hospitals = ['Apollo Hospitals','Fortis Healthcare','Max Super Speciality','Medanta','AIIMS Delhi','Narayana Health','Manipal Hospitals','KIMS Hospital']
+const patients = ['Riya Kapoor','Aman Verma','Sana Khan','Karan Singh','Meera Joshi','Rahul Das','Pooja Nair','Imran Ali','Divya Reddy','Suresh Patil']
+const priorities = ['High','Medium','Low','Medium']
+const packages = {
+  'Medical Audit':['CABG Package','Knee Replacement','Dialysis','Cataract Surgery'],
+  'Mortality Audit':['ICU Admission','Sepsis Management','Cardiac Arrest','Stroke Care'],
+  'Tele Audit':['Beneficiary Call Verification','Discharge Follow-up','Treatment Confirmation'],
+  'Pre Auth Audit':['Chemotherapy','Angioplasty','Hip Replacement','Neurosurgery'],
+  'CPD Audit':['Clinical Protocol Review','Prescription Audit','Discharge Summary Review'],
+  'Hospital Case Audit':['Bed Occupancy Check','Infrastructure Verification','Package Compliance']
+}
+const statusMixes = {
+  done:['Completed'],
+  mixed:['Completed','Completed','Submitted','In Progress','Assigned','Completed','Returned','Assigned'],
+  fresh:['Assigned','Assigned','In Progress','Submitted','Assigned']
+}
+const doctorNames = { 1:'Dr. Ananya Sharma', 2:'Dr. Vikram Mehta', 3:'Dr. Neha Iyer', 4:'Dr. Arjun Rao' }
+// Demo audit outcomes, so analytics (turnaround, on-time, return rate, findings) have real numbers to show.
+const results = ['Correct','Correct','Partially Correct','Incorrect','Correct']
+const findings = ['No discrepancy','Documentation','Clinical','Financial','No discrepancy','Coding']
+const decisionFor = { 'Correct':'Approved', 'Partially Correct':'Escalated', 'Incorrect':'Rejected' }
+const returnNotes = ['Attach the discharge summary.','Financial observation does not match the claim documents.','Clinical justification needs more detail.']
+const speed = { 1:1, 2:3, 3:0, 4:5 } // extra days each demo doctor takes
+const addDays = (iso, d) => { const [y,m,dd] = iso.split('-').map(Number); const x = new Date(Date.UTC(y, m-1, dd + d)); return x.toISOString().slice(0,10) }
+const auditFor = (n, status, doctorId, at) => {
+  if (status === 'In Progress') return { audit:{ result:results[n % results.length], draft:true } }
+  if (!['Submitted','Completed','Returned'].includes(status)) return {}
+  const result = results[n % results.length]
+  const late = n % 7 === 0 && at < '2026-11-01' ? 32 : 0 // some older demo audits finished after their due date
+  const submittedAt = `${addDays(at, 1 + (n % 5) + speed[doctorId] + late)}T11:00:00.000Z`
+  const audit = { result, finding:findings[n % findings.length], documents:'Complete', clinical:'Justified', financial:n % 4 ? 'No Issue' : 'Overcharged', decision:decisionFor[result], remarks:'', draft:false, submittedAt }
+  if (status === 'Submitted') return { audit }
+  if (status === 'Returned') return { audit, returns:1, review:{ action:'return', note:returnNotes[n % returnNotes.length], by:'Priya Nair', at:submittedAt } }
+  return { audit, returns:n % 6 === 0 ? 1 : 0, review:{ action:'approve', note:'', by:'Priya Nair', at:submittedAt } }
+}
+
+// Each upload adds cases of one audit type. "splits" is how the manager divided them between doctors
+// (the rest stay unassigned). CPD Audit Nov 2026 mirrors "2000 cases: 1500 to X, 500 to Y" at a small scale.
+const uploads = [
+  { type:'CPD Audit', year:2026, month:11, count:40, splits:[[1,30],[3,10]], mix:'fresh' },
+  { type:'Mortality Audit', year:2026, month:11, count:20, splits:[[4,12]], mix:'fresh' },
+  { type:'Medical Audit', year:2026, month:10, count:36, splits:[[1,20],[2,16]], mix:'mixed' },
+  { type:'Tele Audit', year:2026, month:10, count:24, splits:[[1,24]], mix:'mixed' },
+  { type:'Hospital Case Audit', year:2026, month:10, count:16, splits:[], mix:'fresh' },
+  { type:'Pre Auth Audit', year:2026, month:9, count:30, splits:[[2,18],[1,12]], mix:'mixed' },
+  { type:'Mortality Audit', year:2026, month:8, count:20, splits:[[2,20]], mix:'done' },
+  { type:'CPD Audit', year:2026, month:6, count:12, splits:[[3,12]], mix:'done' },
+  { type:'Medical Audit', year:2025, month:11, count:24, splits:[[1,24]], mix:'done' },
+  { type:'Hospital Case Audit', year:2025, month:10, count:16, splits:[[3,16]], mix:'done' }
+]
+
+const imports = [], assignments = [], cases = []
+let caseNo = 90001
+uploads.forEach((u, ui) => {
+  const importId = `IMP-${u.year}-${pad(ui + 1)}`
+  const at = `${u.year}-${pad(u.month)}-01`
+  imports.push({ id:importId, type:u.type, fileName:`${u.type.toLowerCase().replaceAll(' ','-')}-${u.year}-${pad(u.month)}.xlsx`, uploadedBy:'Priya Nair', at, count:u.count })
+  const due = `${u.year}-${pad(u.month)}-${lastDay(u.year,u.month)}`
+  const owners = []
+  u.splits.forEach(([doctorId, n], si) => {
+    const id = `ASG-${u.year}-${pad(ui + 1)}${si + 1}`
+    assignments.push({ id, type:u.type, doctorId, doctor:doctorNames[doctorId], count:n, due, at, by:'Priya Nair', reason:`${u.type} distribution`, from:null })
+    for (let k = 0; k < n; k++) owners.push({ doctorId, assignmentId:id })
+  })
+  for (let i = 0; i < u.count; i++) {
+    const n = caseNo++
+    const owner = owners[i]
+    const amount = 50000 + ((n * 7919) % 40) * 10000
+    const list = packages[u.type]
+    const status = owner ? statusMixes[u.mix][i % statusMixes[u.mix].length] : 'Uploaded'
+    cases.push({
+      id:`CASE-${n}`, type:u.type, importId, doctorId:owner?.doctorId ?? null, assignmentId:owner?.assignmentId ?? null,
+      claim:`CLM-${700000 + n}`, hospital:hospitals[n % hospitals.length], patient:patients[n % patients.length], package:list[n % list.length],
+      amount, approved:amount - ((n * 13) % 5) * 5000,
+      status, priority:priorities[n % priorities.length], date:`${u.year}-${pad(u.month)}-${pad(1 + (i * 5) % 27)}`, due:owner ? due : null,
+      assignedAt:owner ? `${at}T09:00:00.000Z` : null,
+      ...(owner ? auditFor(n, status, owner.doctorId, at) : {})
+    })
+  }
+})
+
 export const seed = {
   settings: { organization:'National Health Audit Authority', defaultSla:7, requireRemarks:true, emailNotifications:true, timezone:'Asia/Kolkata' },
   masterOptions: {
@@ -8,37 +93,23 @@ export const seed = {
     financialObservation:['No Issue','Overcharged','Undercharged','Mismatch'],
     finalDecision:['Approved','Rejected','Returned for Correction','Escalated']
   },
-  assignmentHistory: [
-    { id:1, caseId:'CASE-93827', from:null, to:'Dr. Ananya Sharma', reason:'Equal distribution', by:'Priya Nair', at:'20 Sep 2026, 10:15 AM' },
-    { id:2, caseId:'CASE-93830', from:'Dr. Vikram Mehta', to:'Dr. Ananya Sharma', reason:'Workload balancing', by:'Priya Nair', at:'19 Sep 2026, 02:13 PM' }
-  ],
-  batches: [
-    { id:'AUD-2026-0098', name:'September Claims Audit — Batch 04', records:5000, completed:2850, progress:1250, pending:800, returned:100, deadline:'25 Sep 2026', status:'In Progress' },
-    { id:'AUD-2026-0101', name:'North Region High Value Claims', records:3200, completed:2592, progress:378, pending:230, returned:18, deadline:'30 Sep 2026', status:'In Progress' },
-    { id:'AUD-2026-0087', name:'August Provider Review', records:4100, completed:4100, progress:0, pending:0, returned:24, deadline:'31 Aug 2026', status:'Completed' },
-    { id:'AUD-2026-0104', name:'Cardiology Package Review', records:1800, completed:315, progress:685, pending:800, returned:12, deadline:'05 Oct 2026', status:'In Progress' }
-  ],
+  imports,
+  assignments,
+  assignmentHistory: [],
   doctors: [
-    { id:1, name:'Dr. Ananya Sharma', initials:'AS', specialty:'Internal Medicine', assigned:2500, completed:2200, pending:300, avg:'4.2 min', score:92, status:'Active' },
-    { id:2, name:'Dr. Vikram Mehta', initials:'VM', specialty:'Cardiology', assigned:2000, completed:1620, pending:380, avg:'5.1 min', score:86, status:'Active' },
-    { id:3, name:'Dr. Neha Iyer', initials:'NI', specialty:'Claims Review', assigned:1800, completed:1530, pending:270, avg:'3.9 min', score:89, status:'Active' },
-    { id:4, name:'Dr. Arjun Rao', initials:'AR', specialty:'Surgery', assigned:2100, completed:1470, pending:630, avg:'6.0 min', score:78, status:'Active' }
+    { id:1, name:'Dr. Ananya Sharma', initials:'AS', specialty:'Internal Medicine', avg:'4.2 min', score:92, status:'Active' },
+    { id:2, name:'Dr. Vikram Mehta', initials:'VM', specialty:'Cardiology', avg:'5.1 min', score:86, status:'Active' },
+    { id:3, name:'Dr. Neha Iyer', initials:'NI', specialty:'Claims Review', avg:'3.9 min', score:89, status:'Active' },
+    { id:4, name:'Dr. Arjun Rao', initials:'AR', specialty:'Surgery', avg:'6.0 min', score:78, status:'Active' }
   ],
-  cases: [
-    { id:'CASE-93827', batchId:'AUD-2026-0098', doctorId:1, claim:'CLM-728341', hospital:'Apollo Hospitals', patient:'Riya Kapoor', package:'CABG Package', amount:485000, approved:442000, status:'In Progress', priority:'High', due:'Today' },
-    { id:'CASE-93828', batchId:'AUD-2026-0098', doctorId:1, claim:'CLM-728355', hospital:'Fortis Healthcare', patient:'Aman Verma', package:'Knee Replacement', amount:312000, approved:298500, status:'Assigned', priority:'Medium', due:'22 Sep' },
-    { id:'CASE-93829', batchId:'AUD-2026-0101', doctorId:2, claim:'CLM-728401', hospital:'Max Super Speciality', patient:'Sana Khan', package:'Chemotherapy', amount:178000, approved:178000, status:'Assigned', priority:'Low', due:'24 Sep' },
-    { id:'CASE-93830', batchId:'AUD-2026-0098', doctorId:1, claim:'CLM-728443', hospital:'Medanta', patient:'Karan Singh', package:'Cardiac Angioplasty', amount:265000, approved:241000, status:'Returned', priority:'High', due:'Today' },
-    { id:'CASE-93831', batchId:'AUD-2026-0104', doctorId:null, claim:'CLM-728502', hospital:'AIIMS Delhi', patient:'Meera Joshi', package:'Dialysis', amount:86000, approved:82000, status:'Uploaded', priority:'Medium', due:'27 Sep' }
-  ],
+  cases,
   notifications: [
-    { id:1, title:'New batch assigned', body:'500 cases from AUD-2026-0098 were assigned to you.', time:'12 min ago', unread:true },
-    { id:2, title:'Deadline approaching', body:'80 cases in September Claims Audit are due in 2 days.', time:'1 hr ago', unread:true },
-    { id:3, title:'Audit returned', body:'CASE-93830 needs clarification on financial observation.', time:'Yesterday', unread:false }
+    { id:3, title:'New cases assigned', body:'30 CPD Audit cases were assigned to you, due 30 Nov 2026.', doctorId:1, at:'2026-11-01T10:15:00.000Z', unread:true },
+    { id:2, title:'Audit submitted', body:'CASE-90004 (CPD Audit) from Dr. Ananya Sharma is ready for review.', doctorId:null, at:'2026-11-20T09:30:00.000Z', unread:true },
+    { id:1, title:'Upload completed', body:'CPD Audit: 40 cases were added.', doctorId:null, at:'2026-11-01T10:02:00.000Z', unread:false }
   ],
   logs: [
-    { time:'10:27 AM', actor:'Dr. Ananya Sharma', action:'Acknowledged assignment', detail:'AUD-2026-0098 · 500 cases' },
-    { time:'10:15 AM', actor:'Priya Nair', action:'Assigned cases', detail:'500 records assigned to Dr. Ananya Sharma' },
-    { time:'10:02 AM', actor:'Priya Nair', action:'Created audit batch', detail:'AUD-2026-0098 · 5,000 records' }
+    { time:'01 Nov 2026, 10:15 am', actor:'Priya Nair', action:'Distributed audit cases', detail:'CPD Audit · 30 to Dr. Ananya Sharma, 10 to Dr. Neha Iyer' },
+    { time:'01 Nov 2026, 10:02 am', actor:'Priya Nair', action:'Uploaded cases', detail:'CPD Audit · 40 cases' }
   ]
 }
