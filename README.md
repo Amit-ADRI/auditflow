@@ -4,35 +4,24 @@ A complete audit-management MVP for manager and doctor workflows. It includes pr
 
 ## Run locally
 
+You need Node.js 22+ and Docker Desktop.
+
 ```bash
 npm install
+cp .env.example .env        # then change the passwords and SESSION_SECRET
+docker compose up -d        # PostgreSQL + Redis
+npm run db:setup            # create the tables and the initial accounts (+ demo data)
 npm run dev
 ```
 
-Open `http://localhost:5173` and sign in with one of the initial accounts:
+Open `http://localhost:5173` and sign in (password `Audit@123` unless changed in `.env`):
 
-- Manager: `manager@auditflow.in` / `Audit@123`
-- Doctor: `doctor@auditflow.in` / `Audit@123`
+- Manager: `manager@auditflow.in`
+- Doctors: `doctor@auditflow.in`, `vikram.mehta@auditflow.in`, `neha.iyer@auditflow.in`, `arjun.rao@auditflow.in`
 
-Change these credentials in `.env` before deployment.
+Managers add more doctors on the *Doctors* page with an email and a temporary password; each doctor signs in with their own account. Deactivating a doctor signs them out and blocks sign-in.
 
-### PostgreSQL and Redis
-
-The production data schema and session infrastructure are included. Start the local services with:
-
-```bash
-docker compose up -d
-```
-
-Copy `.env.example` to `.env`, expose its variables to the Node process, then initialize the database:
-
-```bash
-npm run db:generate
-npm run db:deploy
-npm run db:seed
-```
-
-When `DATABASE_URL` is configured, authentication reads hashed users and account-lockout state from PostgreSQL. When `REDIS_URL` is configured, sessions are shared through Redis. Without those variables the application deliberately uses JSON data and memory sessions for zero-configuration development only. Production startup fails if a configured PostgreSQL database cannot be reached.
+To start again from clean demo data: `npx prisma migrate reset` (deletes all data). To set up a database without demo data, set `SEED_DEMO=false` before `npm run db:setup`.
 
 For a production build:
 
@@ -42,6 +31,12 @@ npm start
 ```
 
 Open `http://localhost:4000`.
+
+### Data and live updates
+
+All data is stored in PostgreSQL (schema in `prisma/schema.prisma`, migrations in `prisma/migrations`). Changes that touch several cases (splits, moves, uploads, bulk review, bulk submit) run as a single transaction: they fully happen or not at all. If two people change the same cases at the same moment, the second change is refused with "please try again" instead of double-assigning.
+
+Live updates use PostgreSQL `LISTEN/NOTIFY`, so every server instance pushes changes to its open browsers. Sessions are stored in Redis when `REDIS_URL` is set. The server will not start without `DATABASE_URL`.
 
 ## File storage
 
@@ -64,12 +59,10 @@ If any credential is absent, uploads are stored automatically in `storage/upload
    - cases = unassigned + pending (with a doctor) + done (submitted + approved)
    - overdue = past its due date and not done
 5. **Doctors** see only their own cases, their share of each audit type (e.g. "1,500 of 2,000"), their assignments with due dates, and only the notifications meant for them.
-
 6. **Needs attention.** Both dashboards list what to do next, most urgent first, each with a one-click action: overdue cases per doctor, audits waiting for review, unassigned cases per type (manager); overdue, returned and due-soon cases (doctor).
 7. **Review.** The *Review* page lists every submitted audit, oldest first, with bulk approve and bulk return. Returning always needs a reason, which the doctor sees on the case.
 8. **Work through a queue.** On a case, doctors can *Submit & next* and managers can *Approve & next*. Previous / Next buttons follow the same order: overdue first, then nearest due date (doctor); oldest submission first (manager).
 9. **Search.** Press Ctrl+K (Cmd+K) anywhere to find a case by ID, claim, patient or hospital.
-
 10. **Fair splits.** When assigning, each doctor's current open cases and overdue count are shown, with bars for the workload after the split. *Suggest fair split* gives more cases to doctors with fewer open cases.
 11. **Excel template.** *Excel template* (next to *Upload cases*) downloads a file with the right columns and a "How to fill" sheet.
 12. **Analytics** (doctors see it as *My performance*): average turnaround, on-time rate, return rate, findings and questioned amount, by audit type and by doctor, all calculated from the cases.
@@ -84,12 +77,9 @@ Single cases can still be hand-picked and moved on the *Assignments* page. *Uplo
 
 Add a `Case Date` column (also accepted: `Audit Date`, `Date`, `Admission Date`) so cases can be filtered by year and month. Excel dates, `yyyy-mm-dd` and `dd/mm/yyyy` are supported. Without a date column, the upload date is used.
 
-## Data
-
-The app starts with representative demo data. API mutations are persisted to `server/data.json`, which is ignored by Git. Delete that generated file to return to the initial seed data.
-
 ## Implemented workflows
 
+- PostgreSQL storage with transactional bulk changes; sign-in accounts for every doctor (lockout after 5 failed attempts)
 - Manager/doctor authentication with HTTP-only sessions and server-enforced RBAC
 - Six audit types; upload cases per type, split them between doctors by count with a due date, rebalance not-started cases
 - Live updates to every open screen (Server-Sent Events), with per-doctor notifications
@@ -99,4 +89,6 @@ The app starts with representative demo data. API mutations are persisted to `se
 - Upload history, assignment records with live progress, immutable per-case reassignment history
 - Configurable master options, local or Cloudinary evidence storage, audit log, CSV reports
 
-The current persistence layer is intentionally file-backed for zero-configuration local operation. For horizontally scaled production deployment, replace `server/data.json` and the in-memory session map with PostgreSQL and a shared session store such as Redis.
+## Known limits
+
+The browser still receives every case the person may see and does the counting itself. That is fine for tens of thousands of cases; for much larger volumes the summaries and case lists should move to server-side queries with paging.

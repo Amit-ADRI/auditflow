@@ -123,6 +123,8 @@ model AuditCase {
   caseDate       DateTime?  @db.Date
   assignmentId   String?
   dueDate        DateTime?  @db.Date
+  assignedAt     DateTime?
+  returnCount    Int        @default(0)
   hospital       String
   patient        String?
   packageName    String?
@@ -150,6 +152,7 @@ model AuditCase {
   @@index([auditType, caseDate])
   @@index([doctorId, auditType, caseDate])
   @@index([assignmentId])
+  @@index([status, dueDate])
 }
 
 // One split decision: "give N cases of this audit type to this doctor, due on this date".
@@ -288,4 +291,17 @@ model ImportJob {
   createdAt   DateTime  @default(now())
   completedAt DateTime?
   batch       AuditBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+}
+
+// Organization settings (name, default SLA, …) as key/value pairs.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// Due-date reminders already sent, so each one goes out only once.
+model ReminderSent {
+  key       String   @id
+  createdAt DateTime @default(now())
 }
