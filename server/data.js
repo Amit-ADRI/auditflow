@@ -88,7 +88,7 @@ uploads.forEach((u, ui) => {
 })
 
 export const seed = {
-  settings: { organization:'National Health Audit Authority', defaultSla:7, requireRemarks:true, emailNotifications:true, timezone:'Asia/Kolkata' },
+  settings: { organization:'Bihar Swasthya Suraksha Samiti', defaultSla:7, requireRemarks:true, emailNotifications:true, timezone:'Asia/Kolkata' },
   masterOptions: {
     // Shown on the form as "Audit remarks" and "Action suggested"; editable on the Master data page.
     auditResult:['Abuse','Genuine','Fraud'],
