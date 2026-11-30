@@ -19,20 +19,24 @@ const statusMixes = {
   fresh:['Assigned','Assigned','In Progress','Submitted','Assigned']
 }
 const doctorNames = { 1:'Dr. Ananya Sharma', 2:'Dr. Vikram Mehta', 3:'Dr. Neha Iyer', 4:'Dr. Arjun Rao' }
-// Demo audit outcomes, so analytics (turnaround, on-time, return rate, findings) have real numbers to show.
-const results = ['Correct','Correct','Partially Correct','Incorrect','Correct']
-const findings = ['No discrepancy','Documentation','Clinical','Financial','No discrepancy','Coding']
-const decisionFor = { 'Correct':'Approved', 'Partially Correct':'Escalated', 'Incorrect':'Rejected' }
-const returnNotes = ['Attach the discharge summary.','Financial observation does not match the claim documents.','Clinical justification needs more detail.']
+// Demo audit outcomes, so analytics (turnaround, on-time, return rate, audit remarks) have real numbers to show.
+const results = ['Genuine','Genuine','Abuse','Genuine','Fraud','Genuine']
+const observations = {
+  Genuine:['Treatment and billing match the package and records.','Admission justified; documents complete.'],
+  Abuse:['Length of stay longer than clinically needed.','Package upgraded without clinical justification.'],
+  Fraud:['Patient not admitted on the claimed dates.','Bills do not match hospital records.']
+}
+const returnNotes = ['Attach the discharge summary.','Out-of-pocket amount does not match the receipts.','Audit observation needs more detail.']
 const speed = { 1:1, 2:3, 3:0, 4:5 } // extra days each demo doctor takes
 const addDays = (iso, d) => { const [y,m,dd] = iso.split('-').map(Number); const x = new Date(Date.UTC(y, m-1, dd + d)); return x.toISOString().slice(0,10) }
 const auditFor = (n, status, doctorId, at) => {
-  if (status === 'In Progress') return { audit:{ result:results[n % results.length], draft:true } }
+  if (status === 'In Progress') return { audit:{ result:results[n % results.length], observation:'', decision:'', stgDocuments:'', outOfPocket:'', outOfPocketAmount:null, draft:true } }
   if (!['Submitted','Completed','Returned'].includes(status)) return {}
   const result = results[n % results.length]
   const late = n % 7 === 0 && at < '2026-11-01' ? 32 : 0 // some older demo audits finished after their due date
   const submittedAt = `${addDays(at, 1 + (n % 5) + speed[doctorId] + late)}T11:00:00.000Z`
-  const audit = { result, finding:findings[n % findings.length], documents:'Complete', clinical:'Justified', financial:n % 4 ? 'No Issue' : 'Overcharged', decision:decisionFor[result], remarks:'', draft:false, submittedAt }
+  const oop = n % 4 === 0
+  const audit = { result, observation:observations[result][n % 2], decision:result === 'Genuine' ? 'No action required' : 'Penalty', stgDocuments:n % 5 === 0 ? 'No' : 'Yes', outOfPocket:oop ? 'Yes' : 'No', outOfPocketAmount:oop ? 500 + (n * 137) % 20000 : null, draft:false, submittedAt }
   if (status === 'Submitted') return { audit }
   if (status === 'Returned') return { audit, returns:1, review:{ action:'return', note:returnNotes[n % returnNotes.length], by:'Priya Nair', at:submittedAt } }
   return { audit, returns:n % 6 === 0 ? 1 : 0, review:{ action:'approve', note:'', by:'Priya Nair', at:submittedAt } }
@@ -86,12 +90,9 @@ uploads.forEach((u, ui) => {
 export const seed = {
   settings: { organization:'National Health Audit Authority', defaultSla:7, requireRemarks:true, emailNotifications:true, timezone:'Asia/Kolkata' },
   masterOptions: {
-    auditResult:['Correct','Incorrect','Partially Correct','Needs Clarification'],
-    findingCategory:['No discrepancy','Documentation','Clinical','Financial','Coding','Duplicate','Other'],
-    documentVerification:['Complete','Incomplete','Not Available'],
-    clinicalJustification:['Justified','Not Justified','Needs Review'],
-    financialObservation:['No Issue','Overcharged','Undercharged','Mismatch'],
-    finalDecision:['Approved','Rejected','Returned for Correction','Escalated']
+    // Shown on the form as "Audit remarks" and "Action suggested"; editable on the Master data page.
+    auditResult:['Abuse','Genuine','Fraud'],
+    finalDecision:['Penalty','No action required']
   },
   imports,
   assignments,

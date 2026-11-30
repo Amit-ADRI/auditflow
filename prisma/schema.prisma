@@ -183,6 +183,12 @@ model AuditResponse {
   financialObservation String?
   finalDecision        String?
   remarks              String?
+  // Current assessment form: Audit remarks (auditResult), Audit observation, Action suggested (finalDecision),
+  // Documents as per STG, Out of pocket expenses (+ amount). The older columns above are kept for past audits.
+  auditObservation     String?
+  documentsAsPerStg    Boolean?
+  outOfPocket          Boolean?
+  outOfPocketAmount    Decimal? @db.Decimal(14,2)
   isDraft              Boolean  @default(true)
   submittedAt          DateTime?
   createdAt            DateTime @default(now())

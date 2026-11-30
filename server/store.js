@@ -24,9 +24,14 @@ const stamp = d => d.toLocaleString('en-IN', { dateStyle:'medium', timeStyle:'sh
 // Splits long id lists so a single query never has too many parameters.
 export const chunks = (list, size = 5000) => Array.from({ length:Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
 
+// Assessment form ↔ database. In the API: result = Audit remarks, observation = Audit observation, decision = Action suggested,
+// stgDocuments / outOfPocket = 'Yes' | 'No' | '' and outOfPocketAmount = number | null.
+const yesNoToDb = v => v === 'Yes' ? true : v === 'No' ? false : null
+const yesNoFromDb = v => v === true ? 'Yes' : v === false ? 'No' : ''
 export const responseData = a => ({
-  auditResult:a.result || null, findingCategory:a.finding || null, documentVerification:a.documents || null,
-  clinicalJustification:a.clinical || null, financialObservation:a.financial || null, finalDecision:a.decision || null, remarks:a.remarks || null
+  auditResult:a.result || null, auditObservation:a.observation || null, finalDecision:a.decision || null,
+  documentsAsPerStg:yesNoToDb(a.stgDocuments), outOfPocket:yesNoToDb(a.outOfPocket),
+  outOfPocketAmount:a.outOfPocket === 'Yes' && a.outOfPocketAmount !== '' && a.outOfPocketAmount != null ? a.outOfPocketAmount : null
 })
 
 export const caseInclude = { response:true, reviews:{ orderBy:{ createdAt:'desc' }, take:1, include:{ reviewer:{ select:{ name:true } } } } }
@@ -37,7 +42,7 @@ export const mapCase = c => {
     claim:c.claimId || '', hospital:c.hospital, patient:c.patient || '', package:c.packageName || '',
     amount:Number(c.claimAmount), approved:Number(c.approvedAmount), status:statusFromDb[c.status] || c.status, priority:c.priority,
     date:day(c.caseDate), due:day(c.dueDate), assignedAt:c.assignedAt?.toISOString() || null, returns:c.returnCount,
-    ...(r ? { audit:{ result:r.auditResult || '', finding:r.findingCategory || '', documents:r.documentVerification || '', clinical:r.clinicalJustification || '', financial:r.financialObservation || '', decision:r.finalDecision || '', remarks:r.remarks || '', draft:r.isDraft, submittedAt:r.submittedAt?.toISOString() || null } } : {}),
+    ...(r ? { audit:{ result:r.auditResult || '', observation:r.auditObservation || '', decision:r.finalDecision || '', stgDocuments:yesNoFromDb(r.documentsAsPerStg), outOfPocket:yesNoFromDb(r.outOfPocket), outOfPocketAmount:r.outOfPocketAmount == null ? null : Number(r.outOfPocketAmount), draft:r.isDraft, submittedAt:r.submittedAt?.toISOString() || null } } : {}),
     ...(rv ? { review:{ action:rv.action, note:rv.note || '', by:rv.reviewer?.name || '', at:rv.createdAt.toISOString() } } : {})
   }
 }

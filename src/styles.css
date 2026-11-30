@@ -152,3 +152,186 @@ td{font-variant-numeric:tabular-nums}
 .compact-grid{padding:0!important;gap:12px!important}
 .check-row{display:flex;gap:9px;align-items:flex-start;font-size:13px;line-height:1.4}
 .check-row input{margin-top:2px}
+
+/* ===== Responsive and polish fixes ===== */
+/* Scrollbars: hidden on inner scroll areas (tables, menus, dialogs, tab rows); scrolling still works by touch, wheel and keyboard. */
+.table-scroll,.sidebar nav,.modal .stack-form,.search-results,.tabs,.type-chips,.segmented{scrollbar-width:none;-ms-overflow-style:none}
+.table-scroll::-webkit-scrollbar,.sidebar nav::-webkit-scrollbar,.modal .stack-form::-webkit-scrollbar,.search-results::-webkit-scrollbar,.tabs::-webkit-scrollbar,.type-chips::-webkit-scrollbar,.segmented::-webkit-scrollbar{display:none}
+/* Page scrollbar: slim and quiet instead of the thick default bar. */
+html{scrollbar-width:thin;scrollbar-color:#c9d3cf transparent}
+html::-webkit-scrollbar{width:8px;height:8px}
+html::-webkit-scrollbar-track{background:transparent}
+html::-webkit-scrollbar-thumb{background:#c9d3cf;border-radius:8px;border:2px solid var(--bg)}
+html::-webkit-scrollbar-thumb:hover{background:#aab8b3}
+/* Soft shadows at the edges of a table that can scroll sideways, so hidden columns are discoverable. */
+.table-scroll{background:linear-gradient(to right,#fff 30%,#fff0) left center/32px 100% no-repeat local,linear-gradient(to left,#fff 30%,#fff0) right center/32px 100% no-repeat local,linear-gradient(to right,#16231f24,#16231f00) left center/12px 100% no-repeat scroll,linear-gradient(to left,#16231f24,#16231f00) right center/12px 100% no-repeat scroll}
+th,td{white-space:nowrap}
+td b,td small{white-space:normal}
+
+/* Top bar */
+.topbar{gap:10px}
+.global-search{flex:1;min-width:0;max-width:440px;width:auto;margin-left:12px}
+.global-search input{min-width:0;text-overflow:ellipsis}
+.global-search kbd{white-space:nowrap;flex:none}
+.live-status{white-space:nowrap;margin-left:4px;flex:none}
+.top-actions{flex:none}
+.user-copy b,.user-copy small{white-space:nowrap}
+.user-menu-id{padding:4px 8px 8px}
+.user-menu-id b{display:block;font-size:13px}
+.user-menu-id span{display:block;font-size:12px;color:var(--muted);word-break:break-all;margin-top:2px}
+.notify i{width:auto;min-width:17px;padding:0 4px;border-radius:9px}
+@media(max-width:1280px){.live-status small{display:none}}
+
+/* Slide-out menu on tablets and phones */
+@media(max-width:1100px){
+ .sidebar{transform:translateX(-100%);width:264px;transition:transform .22s ease;box-shadow:none}
+ .sidebar.open{transform:none;box-shadow:0 24px 60px #0006}
+ .shell,.shell.rail{margin-left:0}
+ .drawer-backdrop{position:fixed;inset:0;background:#10251f66;z-index:19}
+ .user-copy{display:none}
+ .global-search kbd{display:none}
+ .topbar{padding:0 18px}
+ main{padding:26px 22px}
+}
+@media(prefers-reduced-motion:reduce){.sidebar,.shell{transition:none}}
+
+/* Toolbars: label left, filters right; wrap cleanly */
+.toolbar{flex-wrap:wrap;align-items:center}
+.toolbar>.muted{margin-right:auto;font-size:13px}
+.toolbar .period-filters{margin-left:auto}
+.search{margin-right:auto}
+.tabs{overflow-x:auto}
+.tabs button{white-space:nowrap;flex:none}
+.card-head{gap:12px}
+.page-head{gap:16px}
+.page-head>div:first-child{min-width:0}
+
+/* Phones */
+@media(max-width:720px){
+ .topbar{padding:0 10px;gap:6px}
+ .global-search{display:flex;margin-left:2px}
+ .global-search input{font-size:13px}
+ .search-results{position:fixed;left:10px;right:10px;top:64px}
+ .live-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ .top-actions{gap:6px}
+ .user .lucide-chevron-down{display:none}
+ main{padding:20px 12px}
+ .page-head{flex-wrap:wrap;align-items:flex-start;margin-bottom:18px}
+ .page-head h1{font-size:24px}
+ .page-head .btn,.workspace-head .btn{font-size:13px;padding:0 12px}
+ .page-head .head-actions{width:100%}
+ .toolbar>.muted{width:100%}
+ .period-filters{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .period-filters [aria-label="Audit type"],.period-filters .btn{grid-column:1/-1}
+ .toolbar>.filter-select,.toolbar>.btn{flex:1}
+ .card-controls .segmented{width:100%}
+ .card-controls .segmented button{flex:1}
+ .attention li{display:grid;grid-template-columns:9px 1fr;align-items:start;gap:4px 12px}
+ .attention .dot{margin-top:5px}
+ .attention li .btn{grid-column:2;justify-self:start;margin-top:6px}
+ th,td{padding:10px 12px}
+ /* Keep the first column visible while the rest of the table scrolls sideways */
+ .table-scroll tbody td:first-child,.table-scroll thead th:first-child,.table-scroll tfoot td:first-child{position:sticky;left:0;z-index:1;background:#fff;box-shadow:1px 0 0 var(--line)}
+ .table-scroll thead th:first-child,.table-scroll tfoot td:first-child{background:#fafbfa}
+ .type-card dl{grid-template-columns:repeat(2,1fr)}
+ .head-actions{flex-wrap:wrap}
+ .workspace-head{flex-direction:column;gap:12px}
+ .bulk-bar .btn{flex:1}
+}
+
+/* Phones: case lists become compact cards instead of a wide table */
+@media(max-width:720px){
+ .case-table{background:none}
+ .case-table table,.case-table tbody{display:block}
+ .case-table thead{display:none}
+ .case-table tbody tr{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;padding:13px 14px;border-top:1px solid #edf0ee}
+ .case-table tbody tr:first-child{border-top:0}
+ .case-table tbody td{display:block;border:0;padding:0;position:static!important;box-shadow:none!important;background:none!important;white-space:normal}
+ .case-table td.c-select{grid-row:1/span 3;align-self:start;padding-top:2px}
+ .case-table td.c-id{grid-column:2}
+ .case-table td.c-id b{font-size:14px}
+ .case-table td.c-status{grid-column:3;grid-row:1;justify-self:end}
+ .case-table td.c-priority,.case-table td.c-go{display:none}
+ .case-table td[data-label]{grid-column:2/-1;font-size:12px;color:var(--muted)}
+ .case-table td[data-label]::before{content:attr(data-label) ': ';color:#8a9692}
+ .case-table td[data-label] b,.case-table td[data-label] small{display:inline;font-weight:500;color:var(--ink);margin:0}
+ .case-table td.c-hospital small{display:none}
+ .case-table td.c-due small.bad{display:inline;margin-left:6px}
+ .case-table td.c-date{display:none}
+ .case-table td.empty{grid-column:1/-1;text-align:center}
+ .workspace-grid aside{grid-template-columns:1fr}
+ .table-scroll tbody td:first-child,.table-scroll thead th:first-child{min-width:132px}
+ .type-grid{grid-template-columns:1fr 1fr;gap:10px}
+ .type-card{padding:14px;gap:8px}
+ .type-card-head h3{font-size:13px}
+ .type-total b{font-size:22px}
+ .type-total{flex-direction:column;align-items:flex-start;gap:0}
+ .type-card dl{grid-template-columns:1fr 1fr;gap:6px}
+ .type-card dt{font-size:9px}
+ .type-card dd{font-size:13px}
+}
+@media(max-width:720px){
+ .case-table tbody td,.case-table tbody td:first-child{min-width:0}
+ /* Split dialog: each doctor is a row with the count box on the right and the workload bar underneath */
+ .modal .table-scroll{background:none}
+ table.alloc,table.alloc tbody,table.alloc tfoot{display:block}
+ table.alloc thead{display:none}
+ table.alloc tr{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;padding:11px 12px;border-top:1px solid #edf0ee}
+ table.alloc tbody tr:first-child{border-top:0}
+ table.alloc td,table.alloc td:first-child{display:block;padding:0;border:0;position:static;min-width:0;box-shadow:none;background:none;white-space:normal}
+ table.alloc td:nth-child(2){display:none}
+ table.alloc td:nth-child(3){grid-column:1/-1;grid-row:2;display:flex;align-items:center;gap:10px}
+ table.alloc td:nth-child(3) .load-bar{flex:1;width:auto}
+ table.alloc td:nth-child(3) small{margin:0;white-space:nowrap}
+ table.alloc td:nth-child(3) small::before{content:'Open after split: '}
+ table.alloc td:nth-child(4){grid-column:2;grid-row:1}
+ table.alloc td:empty{display:none}
+ table.alloc tfoot tr{background:#fafbfa;font-weight:700}
+ .count-input{width:96px;height:40px;font-size:15px}
+}
+@media(max-width:720px){.stack-form .count-input{width:96px}}
+td{vertical-align:middle}
+td small:empty{display:none}
+@media(max-width:720px){.case-table td.c-select{width:18px}}
+.table-scroll tbody td:first-child>b,.table-scroll tbody td:first-child>a{white-space:nowrap}
+.doctor-score b span{font-size:inherit;display:inline;color:inherit;margin:0}.doctor-score b span.bad{color:#b44d40}
+
+/* Audit assessment form: Yes/No choices, rupee amount, missing-field highlight */
+.form-grid.assessment{align-items:start}
+.yes-no{border:0;margin:0;padding:0;min-width:0}
+.yes-no legend{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:7px;padding:0}
+.yes-no-options{display:inline-flex;gap:8px}
+.yes-no-options label{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:78px;height:40px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:600;font-size:13px;cursor:pointer;transition:border-color .15s,background .15s}
+.yes-no-options input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.yes-no-options label.on{border-color:var(--green2);background:var(--pale);color:var(--green)}
+.yes-no-options label:has(input:focus-visible){outline:2px solid var(--green2);outline-offset:2px}
+.yes-no:disabled .yes-no-options label{cursor:default;opacity:.85}
+.yes-no:disabled .yes-no-options label:not(.on){opacity:.5}
+.yes-no.invalid .yes-no-options label{border-color:#d9776b}
+.oop-field{display:grid;gap:12px}
+.oop-amount>span{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.amount-input{display:flex;align-items:center;height:40px;border:1px solid var(--line);border-radius:8px;background:#fff;max-width:240px;overflow:hidden}
+.amount-input b{padding:0 10px;color:var(--muted);border-right:1px solid var(--line);height:100%;display:grid;place-items:center;background:#f8faf9}
+.amount-input input{border:0;outline:0;height:100%;padding:0 10px;width:100%;font-variant-numeric:tabular-nums;background:transparent}
+.amount-input:focus-within{border-color:var(--green2)}
+select.invalid,textarea.invalid,.amount-input.invalid{border-color:#d9776b!important;background:#fffaf9}
+.form-grid.evidence{padding-top:0}
+.compact-assessment .form-grid{padding:0;gap:14px}
+.yes-no legend,.oop-amount>span{font-size:11px;font-weight:600;color:var(--ink);margin-bottom:6px}
+.form-grid .yes-no-options label>span{display:inline;margin:0;font-size:13px}
+
+/* Loading state and case documents */
+.page-loading{display:flex;align-items:center;justify-content:center;gap:12px;min-height:50vh;color:var(--muted);font-size:14px}
+.spinner{width:20px;height:20px;border-radius:50%;border:2.5px solid #d6e2de;border-top-color:var(--green2);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+.documents{margin-top:18px;scroll-margin-top:90px}
+.doc-list{list-style:none;margin:0;padding:6px 0}
+.doc-list li{display:flex;align-items:center;gap:12px;padding:10px 19px;border-top:1px solid #edf0ee}
+.doc-list li:first-child{border-top:0}
+.doc-list li>svg{width:17px;color:var(--muted);flex:none}
+.doc-list li>div{flex:1;min-width:0}
+.doc-list li>div a{display:block;color:var(--ink);font-weight:600;font-size:13px;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-list li>div a:hover{color:var(--green);text-decoration:underline}
+.doc-list small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.doc-upload{padding:6px 19px 19px}

@@ -38,9 +38,11 @@ All data is stored in PostgreSQL (schema in `prisma/schema.prisma`, migrations i
 
 Live updates use PostgreSQL `LISTEN/NOTIFY`, so every server instance pushes changes to its open browsers. Sessions are stored in Redis when `REDIS_URL` is set. The server will not start without `DATABASE_URL`.
 
-## File storage
+## Case documents
 
-Copy `.env.example` to `.env` and add all three Cloudinary settings to enable Cloudinary:
+Doctors (while a case is open) and managers can attach supporting evidence to a case: PDF, Excel/CSV, Word or image files up to 20 MB, at most 20 per case. Files are listed on the case and open only for people allowed to see that case; they are never served publicly.
+
+Files are stored in Cloudinary when all three Cloudinary settings are in `.env`:
 
 ```env
 CLOUDINARY_CLOUD_NAME=your_cloud_name
@@ -48,7 +50,7 @@ CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
 ```
 
-If any credential is absent, uploads are stored automatically in `storage/uploads/` and served from `/uploads`. The active provider is available from `GET /api/health` and is visible in the server startup log.
+Otherwise they are saved in `storage/uploads/` on the server. The active provider is shown by `GET /api/health` and in the server startup log.
 
 ## How the audit flow works
 
@@ -70,6 +72,20 @@ If any credential is absent, uploads are stored automatically in `storage/upload
 14. **Submit together.** Doctors can select several open cases and submit them with one shared assessment (after confirming it fits each case). Each case is still reviewed and can be returned individually.
 
 Single cases can still be hand-picked and moved on the *Assignments* page. *Upload history* lists every Excel file. An upload can be removed only while none of its cases has been worked on.
+
+## Audit assessment form
+
+Doctors answer five questions per case, all required to submit (drafts can be saved incomplete):
+
+| Field | Answer |
+|---|---|
+| Audit remarks | Abuse, Genuine or Fraud |
+| Audit observation | Free text |
+| Action suggested | Penalty or No action required |
+| Documents as per STG | Yes / No |
+| Out of pocket expenses | Yes / No, and the amount (₹) when Yes |
+
+The *Audit remarks* and *Action suggested* options can be changed on the *Master data* page. Analytics and the dashboard show the split of audit remarks, abuse/fraud counts and the total out-of-pocket amount. Audits submitted with the earlier form keep their stored values in the database.
 
 ## Excel upload
 

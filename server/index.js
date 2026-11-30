@@ -2,13 +2,14 @@ import express from 'express'
 import cors from 'cors'
 import multer from 'multer'
 import path from 'node:path'
+import fs from 'node:fs/promises'
 import XLSX from 'xlsx'
 import session from 'express-session'
 import { RedisStore } from 'connect-redis'
 import { createClient } from 'redis'
 import bcrypt from 'bcryptjs'
 import helmet from 'helmet'
-import { rateLimit } from 'express-rate-limit'
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit'
 import { auditTypes } from './data.js'
 import { saveFile, storageMode } from './storage.js'
 import { prisma, typeToDb, DONE_DB, NOT_STARTED_DB, MASTER_GROUPS, day, toDay, today, initials, chunks, responseData, loadView, caseActivity, getSettings, notifyManagers, notifyDoctor, log, changed, listen, isOverdue } from './store.js'
@@ -64,11 +65,14 @@ app.use(session({
   rolling:true,
   cookie:{httpOnly:true,sameSite:'strict',secure:process.env.NODE_ENV==='production',maxAge:8*60*60*1000}
 }))
-app.use('/uploads', express.static(path.resolve('storage/uploads')))
+// Uploaded files are not served publicly; they are opened through /api/documents/:id after a permission check.
 app.get('/api/health', (_req,res) => res.json({ ok:true, storage:storageMode, database:'postgresql', sessions:sessionStore?'redis':'memory' }))
 
 // ---------- Sign in ----------
-const loginLimiter=rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:'draft-8',legacyHeaders:false,message:{error:'Too many login attempts. Try again in 15 minutes.'}})
+// Slows down password guessing without blocking an office: only failed attempts count, and they are counted
+// per network address + email, so one person's typos never lock out colleagues on the same connection.
+// (Each account is also locked for 15 minutes after 5 wrong passwords, see the login route.)
+const loginLimiter=rateLimit({windowMs:15*60*1000,limit:20,skipSuccessfulRequests:true,standardHeaders:'draft-8',legacyHeaders:false,keyGenerator:req=>`${ipKeyGenerator(req.ip)}|${String(req.body?.email||'').trim().toLowerCase()}`,message:{error:'Too many failed sign-in attempts. Try again in 15 minutes.'}})
 app.post('/api/auth/login', loginLimiter, async (req,res) => {
   const email = String(req.body.email||'').trim().toLowerCase()
   const user = await prisma.user.findUnique({ where:{ email }, include:{ doctor:true } })
@@ -104,10 +108,51 @@ app.get('/api/events', (req,res) => {
   const ping = setInterval(() => res.write(': ping\n\n'), 25000)
   req.on('close', () => { clearInterval(ping); liveClients.delete(res) })
 })
-app.get('/api/cases/:id/activity', async (req,res) => {
-  const item = await prisma.auditCase.findUnique({ where:{ id:req.params.id }, select:{ doctorId:true } })
-  if (!item || (req.user.role === 'doctor' && item.doctorId !== req.user.doctorId)) return res.status(404).json({ error:'Case not found' })
-  res.json(await caseActivity(req.params.id))
+// A case is visible to managers and to the doctor it is assigned to.
+const visibleCase = async (req, id) => {
+  const item = await prisma.auditCase.findUnique({ where:{ id }, select:{ id:true, doctorId:true, status:true } })
+  if (!item || (req.user.role === 'doctor' && item.doctorId !== req.user.doctorId)) throw new UserError('Case not found', 404)
+  return item
+}
+app.get('/api/cases/:id/activity', async (req,res) => { await visibleCase(req, req.params.id); res.json(await caseActivity(req.params.id)) })
+
+// ---------- Case documents (supporting evidence) ----------
+// Files are linked to their case and only opened through the app, for people allowed to see that case.
+const DOC_TYPES = { 'application/pdf':'pdf', 'image/png':'png', 'image/jpeg':'jpg', 'image/webp':'webp', 'text/csv':'csv', 'application/vnd.ms-excel':'xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'xlsx', 'application/msword':'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx' }
+const DOC_EXTENSIONS = new Set(Object.values(DOC_TYPES).concat(['jpeg']))
+const mapDocument = a => ({ id:a.id, name:a.name, size:a.size, type:a.mimeType, at:a.createdAt.toISOString(), url:`/api/documents/${a.id}` })
+app.get('/api/cases/:id/documents', async (req,res) => {
+  await visibleCase(req, req.params.id)
+  res.json((await prisma.attachment.findMany({ where:{ caseId:req.params.id }, orderBy:{ createdAt:'asc' } })).map(mapDocument))
+})
+app.post('/api/cases/:id/documents', upload.single('file'), async (req,res) => {
+  const item = await visibleCase(req, req.params.id)
+  if (req.user.role === 'doctor' && DONE_DB.includes(item.status)) throw new UserError('This audit has already been submitted, so documents can no longer be added')
+  if (!req.file) throw new UserError('No file supplied')
+  const ext = path.extname(req.file.originalname).slice(1).toLowerCase()
+  if (!DOC_TYPES[req.file.mimetype] || !DOC_EXTENSIONS.has(ext)) throw new UserError('Only PDF, Excel/CSV, Word or image files can be attached')
+  if (await prisma.attachment.count({ where:{ caseId:item.id } }) >= 20) throw new UserError('A case can have at most 20 documents')
+  const stored = await saveFile(req.file, `auditflow/evidence/${item.id}`)
+  const doc = await prisma.attachment.create({ data:{ caseId:item.id, name:req.file.originalname.slice(0, 200), mimeType:req.file.mimetype, size:req.file.size, provider:stored.provider === 'cloudinary' ? 'CLOUDINARY' : 'LOCAL', url:stored.url, publicId:stored.publicId } })
+  await log(prisma, req.user.id, 'Attached document', `${item.id} · ${doc.name}`, 'case', item.id)
+  await changed(); res.status(201).json(mapDocument(doc))
+})
+app.delete('/api/cases/:id/documents/:docId', async (req,res) => {
+  const item = await visibleCase(req, req.params.id)
+  if (req.user.role === 'doctor' && DONE_DB.includes(item.status)) throw new UserError('This audit has already been submitted, so its documents can no longer be removed')
+  const doc = await prisma.attachment.findFirst({ where:{ id:req.params.docId, caseId:item.id } }); if (!doc) throw new UserError('Document not found', 404)
+  await prisma.attachment.delete({ where:{ id:doc.id } })
+  if (doc.provider === 'LOCAL') await fs.unlink(path.resolve('storage/uploads', path.basename(doc.publicId))).catch(() => {})
+  await log(prisma, req.user.id, 'Removed document', `${item.id} · ${doc.name}`, 'case', item.id)
+  await changed(); res.status(204).end()
+})
+app.get('/api/documents/:id', async (req,res) => {
+  const doc = await prisma.attachment.findUnique({ where:{ id:req.params.id } }); if (!doc) throw new UserError('Document not found', 404)
+  await visibleCase(req, doc.caseId)
+  if (doc.provider === 'CLOUDINARY') return res.redirect(doc.url)
+  res.setHeader('Content-Disposition', `inline; filename="${doc.name.replace(/[^\w.\- ]/g, '_')}"`)
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.type(doc.mimeType).sendFile(path.resolve('storage/uploads', path.basename(doc.publicId)))
 })
 
 // ---------- Upload cases (Excel) into an audit type ----------
@@ -117,9 +162,6 @@ const caseIdOf = r => String(r['Case ID']||r.caseId||r.CaseID||'').trim()
 const money = v => { const x = Number(String(v ?? '').replace(/[,₹\s]/g, '')); return Number.isFinite(x) ? x : 0 }
 const readRows = file => { const book = XLSX.read(file.buffer); return XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { defval:'' }) }
 const existingIds = async ids => { const found = new Set(); for (const part of chunks(ids)) for (const c of await prisma.auditCase.findMany({ where:{ id:{ in:part } }, select:{ id:true } })) found.add(c.id); return found }
-app.post('/api/upload', upload.single('file'), async (req,res) => {
-  if (!req.file) return res.status(400).json({ error:'No file supplied' }); res.status(201).json(await saveFile(req.file, req.body.folder || 'auditflow'))
-})
 // A ready-to-fill Excel file with the columns the upload understands, plus a "How to fill" sheet.
 app.get('/api/import/template', managerOnly, (_req,res) => {
   const example = [
@@ -273,9 +315,28 @@ app.post('/api/assignments', managerOnly, async (req,res) => {
 })
 
 // ---------- Doing and reviewing audits ----------
-const AUDIT_FIELDS = ['result','finding','documents','clinical','financial','decision','remarks']
-// Only the assessment fields are stored, so a request can't overwrite dates or other case data.
-const pickAudit = body => Object.fromEntries(AUDIT_FIELDS.map(k => [k, String(body?.[k] ?? '').slice(0, 4000)]))
+// Reads and checks the assessment form. Only these fields are stored, so a request can't overwrite dates or other case data.
+// Drafts may be incomplete; a submission needs every field (and the amount when out-of-pocket is Yes).
+const readAudit = async (body, submit) => {
+  const text = (v, max) => String(v ?? '').trim().slice(0, max)
+  const a = { result:text(body?.result, 100), observation:text(body?.observation, 4000), decision:text(body?.decision, 100), stgDocuments:text(body?.stgDocuments, 3), outOfPocket:text(body?.outOfPocket, 3), outOfPocketAmount:text(body?.outOfPocketAmount, 30) }
+  const options = await prisma.masterOption.findMany({ where:{ group:{ in:['auditResult','finalDecision'] }, enabled:true }, select:{ group:true, value:true } })
+  const allowed = group => options.filter(o => o.group === group).map(o => o.value)
+  if (a.result && !allowed('auditResult').includes(a.result)) throw new UserError('Choose the audit remarks from the list')
+  if (a.decision && !allowed('finalDecision').includes(a.decision)) throw new UserError('Choose the action suggested from the list')
+  for (const [k, label] of [['stgDocuments','Documents as per STG'],['outOfPocket','Out of pocket expenses']]) if (a[k] && !['Yes','No'].includes(a[k])) throw new UserError(`${label} must be Yes or No`)
+  if (a.outOfPocket !== 'Yes') a.outOfPocketAmount = ''
+  if (a.outOfPocketAmount !== '') {
+    const amount = Number(a.outOfPocketAmount.replace(/[,₹\s]/g, ''))
+    if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e12) throw new UserError('Enter the out-of-pocket amount as a number greater than 0')
+    a.outOfPocketAmount = Math.round(amount * 100) / 100
+  }
+  if (submit) {
+    const missing = [[!a.result,'Audit remarks'],[!a.observation,'Audit observation'],[!a.decision,'Action suggested'],[!a.stgDocuments,'Documents as per STG'],[!a.outOfPocket,'Out of pocket expenses'],[a.outOfPocket === 'Yes' && a.outOfPocketAmount === '','Out-of-pocket amount']].filter(([miss]) => miss).map(([, label]) => label)
+    if (missing.length) throw new UserError(`Please fill in: ${missing.join(', ')}`)
+  }
+  return a
+}
 const ownCase = async (req, id) => {
   const item = await prisma.auditCase.findUnique({ where:{ id } })
   if (!item || (req.user.role === 'doctor' && item.doctorId !== req.user.doctorId)) throw new UserError('Case not found', 404)
@@ -283,8 +344,7 @@ const ownCase = async (req, id) => {
   return item
 }
 const saveAudit = async (req, submit) => {
-  const item = await ownCase(req, req.params.id); const audit = pickAudit(req.body)
-  if (submit && (!audit.result || !audit.decision)) throw new UserError('Audit result and final decision are required')
+  const item = await ownCase(req, req.params.id); const audit = await readAudit(req.body, submit)
   const response = { ...responseData(audit), isDraft:!submit, submittedAt:submit ? new Date() : null }
   await prisma.$transaction(async tx => {
     const r = await tx.auditCase.updateMany({ where:{ id:item.id, status:{ notIn:DONE_DB } }, data:{ status:submit ? 'SUBMITTED' : 'IN_PROGRESS' } })
@@ -301,7 +361,7 @@ app.post('/api/audits/:id/submit', async (req,res) => { await saveAudit(req, tru
 // Each case is still stored and reviewed individually.
 app.post('/api/audits/bulk-submit', async (req,res) => {
   if (req.user.role !== 'doctor') return res.status(403).json({ error:'Only doctors submit audits' })
-  const audit = pickAudit(req.body.audit); if (!audit.result || !audit.decision) return res.status(400).json({ error:'Audit result and final decision are required' })
+  const audit = await readAudit(req.body.audit, true)
   const asked = [...new Set((Array.isArray(req.body.caseIds) ? req.body.caseIds : []).map(String))]
   const still = { doctorId:req.user.doctorId, status:{ notIn:DONE_DB } }
   const ids = (await prisma.auditCase.findMany({ where:{ id:{ in:asked }, ...still }, select:{ id:true } })).map(c => c.id)
@@ -385,6 +445,8 @@ app.post('/api/masters/:group', managerOnly, async (req,res) => {
 })
 // Removing an option hides it from new audits; audits that already used it keep their value.
 app.delete('/api/masters/:group/:value', managerOnly, async (req,res) => {
+  // Each dropdown needs at least one choice, otherwise no audit could be submitted.
+  if (await prisma.masterOption.count({ where:{ group:req.params.group, enabled:true } }) <= 1) throw new UserError('Keep at least one option in this list; doctors need it to submit audits')
   await prisma.masterOption.updateMany({ where:{ group:req.params.group, value:decodeURIComponent(req.params.value) }, data:{ enabled:false } })
   await log(prisma, req.user.id, 'Updated master options', `${req.params.group}: removed ${decodeURIComponent(req.params.value)}`)
   await changed(); res.status(204).end()
@@ -405,7 +467,7 @@ app.get('/api/export/:type', managerOnly, async (req,res) => {
   const doctorName = id => v.doctors.find(d => d.id === id)?.name || ''
   const stats = list => { const done = list.filter(c => ['Submitted','Completed'].includes(c.status)).length; return { current:list.length, done, pending:list.length - done, overdue:list.filter(isOverdue).length } }
   const rows = {
-    cases:() => v.cases.map(c => ({ id:c.id, type:c.type, date:c.date, claim:c.claim, hospital:c.hospital, patient:c.patient, package:c.package, amount:c.amount, approved:c.approved, priority:c.priority, status:c.status, doctor:doctorName(c.doctorId), due:c.due || '', overdue:isOverdue(c) ? 'Yes' : '', finalDecision:c.audit?.decision || '', returns:c.returns, uploadId:c.importId, assignmentId:c.assignmentId || '' })),
+    cases:() => v.cases.map(c => ({ id:c.id, type:c.type, date:c.date, claim:c.claim, hospital:c.hospital, patient:c.patient, package:c.package, amount:c.amount, approved:c.approved, priority:c.priority, status:c.status, doctor:doctorName(c.doctorId), due:c.due || '', overdue:isOverdue(c) ? 'Yes' : '', auditRemarks:c.audit?.result || '', auditObservation:c.audit?.observation || '', actionSuggested:c.audit?.decision || '', documentsAsPerStg:c.audit?.stgDocuments || '', outOfPocket:c.audit?.outOfPocket || '', outOfPocketAmount:c.audit?.outOfPocketAmount ?? '', returns:c.returns, uploadId:c.importId, assignmentId:c.assignmentId || '' })),
     doctors:() => v.doctors,
     imports:() => v.imports,
     assignments:() => v.assignments.map(a => ({ ...a, ...stats(v.cases.filter(c => c.assignmentId === a.id)) })),
@@ -444,6 +506,7 @@ setInterval(() => runReminders().catch(e => console.error('Reminders:', e.messag
 
 app.use((err,_req,res,_next) => {
   if (err instanceof UserError) return res.status(err.status).json({ error:err.message })
+  if (err?.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error:'The file is larger than 20 MB' })
   console.error(err); res.status(500).json({ error:'Something went wrong on the server. Please try again.' })
 })
 app.use(express.static(path.resolve('dist')))
