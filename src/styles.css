@@ -154,9 +154,14 @@ td{font-variant-numeric:tabular-nums}
 .check-row input{margin-top:2px}
 
 /* ===== Responsive and polish fixes ===== */
-/* Scrollbars: hidden on inner scroll areas (tables, menus, dialogs, tab rows); scrolling still works by touch, wheel and keyboard. */
-.table-scroll,.sidebar nav,.modal .stack-form,.search-results,.tabs,.type-chips,.segmented{scrollbar-width:none;-ms-overflow-style:none}
-.table-scroll::-webkit-scrollbar,.sidebar nav::-webkit-scrollbar,.modal .stack-form::-webkit-scrollbar,.search-results::-webkit-scrollbar,.tabs::-webkit-scrollbar,.type-chips::-webkit-scrollbar,.segmented::-webkit-scrollbar{display:none}
+/* Scrollbars: hidden on inner scroll areas (menus, dialogs, tab rows); scrolling still works by touch, wheel and keyboard. */
+.sidebar nav,.modal .stack-form,.search-results,.tabs,.type-chips,.segmented{scrollbar-width:none;-ms-overflow-style:none}
+.sidebar nav::-webkit-scrollbar,.modal .stack-form::-webkit-scrollbar,.search-results::-webkit-scrollbar,.tabs::-webkit-scrollbar,.type-chips::-webkit-scrollbar,.segmented::-webkit-scrollbar{display:none}
+/* Wide tables: a slim, visible sideways scrollbar on desktop (phones scroll by touch). */
+.table-scroll{scrollbar-width:thin;scrollbar-color:#c9d3cf transparent}
+.table-scroll::-webkit-scrollbar{height:8px}
+.table-scroll::-webkit-scrollbar-thumb{background:#c9d3cf;border-radius:8px}
+@media(max-width:720px){.table-scroll{scrollbar-width:none}.table-scroll::-webkit-scrollbar{display:none}}
 /* Page scrollbar: slim and quiet instead of the thick default bar. */
 html{scrollbar-width:thin;scrollbar-color:#c9d3cf transparent}
 html::-webkit-scrollbar{width:8px;height:8px}
@@ -348,3 +353,11 @@ select.invalid,textarea.invalid,.amount-input.invalid{border-color:#d9776b!impor
 .login-story .hindi{display:block;font-size:17px;color:#f4d23c;margin-top:4px;letter-spacing:0;font-weight:600}
 .auth-loading img{width:44px;height:44px;border-radius:50%}
 @media(max-width:750px){.login-hero-logo{width:84px;height:84px}}
+
+/* Dialogs scroll on short screens; field notes and invalid inputs */
+.modal-bg{overflow:auto;place-items:normal}
+.modal-bg>.modal{margin:auto}
+.modal:focus{outline:none}
+.field-note{display:block;margin-top:6px;font-size:11px;color:#b44d40;font-weight:600;line-height:1.4}
+.settings-form input.invalid{border-color:#d9776b;background:#fffaf9}
+.page-loading svg{width:20px;color:var(--amber)}

@@ -12,9 +12,9 @@ const hash = password => bcrypt.hash(password, 12)
 const defaultPassword = process.env.SEED_PASSWORD || 'Audit@123'
 
 // ---------- Accounts ----------
-const managerEmail = (process.env.MANAGER_EMAIL || 'manager@auditflow.in').toLowerCase()
+const managerEmail = (process.env.MANAGER_EMAIL || 'manager@bsss.in').toLowerCase()
 const manager = await prisma.user.upsert({ where:{ email:managerEmail }, update:{}, create:{ email:managerEmail, name:'Priya Nair', role:'MANAGER', passwordHash:await hash(process.env.MANAGER_PASSWORD || defaultPassword) } })
-const doctorEmails = { 1:process.env.DOCTOR_EMAIL || 'doctor@auditflow.in', 2:'vikram.mehta@auditflow.in', 3:'neha.iyer@auditflow.in', 4:'arjun.rao@auditflow.in' }
+const doctorEmails = { 1:process.env.DOCTOR_EMAIL || 'doctor@bsss.in', 2:'vikram.mehta@bsss.in', 3:'neha.iyer@bsss.in', 4:'arjun.rao@bsss.in' }
 const doctorIds = {}
 for (const d of seed.doctors) {
   const email = doctorEmails[d.id].toLowerCase()

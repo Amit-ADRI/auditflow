@@ -18,7 +18,8 @@ export const MASTER_GROUPS = Object.keys(seed.masterOptions)
 export const day = d => d ? d.toISOString().slice(0, 10) : null
 export const toDay = iso => iso ? new Date(`${iso}T00:00:00.000Z`) : null
 const pad = n => String(n).padStart(2, '0')
-export const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
+export const localDay = d => d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : null
+export const today = () => localDay(new Date())
 export const initials = name => name.split(/\s+/).filter(Boolean).slice(-2).map(x => x[0]).join('').toUpperCase()
 const stamp = d => d.toLocaleString('en-IN', { dateStyle:'medium', timeStyle:'short' })
 // Splits long id lists so a single query never has too many parameters.
@@ -82,8 +83,8 @@ export async function loadView(user) {
   const masterOptions = Object.fromEntries(MASTER_GROUPS.map(g => [g, options.filter(o => o.group === g).map(o => o.value)]))
   const view = {
     auditTypes, settings, masterOptions, doctors, cases,
-    imports:imports.map(b => ({ id:b.id, type:typeFromDb[b.type], fileName:b.sourceFile || b.name, uploadedBy:b.uploadedBy?.name || '—', at:day(b.uploadedAt), count:b.validRows })),
-    assignments:assignments.map(a => ({ id:a.id, type:typeFromDb[a.auditType], doctorId:a.doctorId, doctor:names[a.doctorId] || '—', count:a.caseCount, due:day(a.dueDate), at:day(a.createdAt), by:a.createdBy?.name || '—', reason:a.reason || '', from:a.fromDoctorId ? names[a.fromDoctorId] || '—' : null })),
+    imports:imports.map(b => ({ id:b.id, type:typeFromDb[b.type], fileName:b.sourceFile || b.name, uploadedBy:b.uploadedBy?.name || '—', at:localDay(b.uploadedAt), count:b.validRows })),
+    assignments:assignments.map(a => ({ id:a.id, type:typeFromDb[a.auditType], doctorId:a.doctorId, doctor:names[a.doctorId] || '—', count:a.caseCount, due:day(a.dueDate), at:localDay(a.createdAt), by:a.createdBy?.name || '—', reason:a.reason || '', from:a.fromDoctorId ? names[a.fromDoctorId] || '—' : null })),
     assignmentHistory:history.map(h => ({ id:h.id, caseId:h.caseId, type:typeFromDb[h.case?.auditType], from:h.fromDoctorId ? names[h.fromDoctorId] || '—' : null, fromId:h.fromDoctorId, to:names[h.toDoctorId] || '—', toId:h.toDoctorId, reason:h.reason, by:h.assignedBy?.name || '—', at:h.createdAt.toLocaleString('en-IN') })),
     logs:logs.map(l => ({ time:stamp(l.createdAt), actor:l.actor?.name || 'System', action:l.action, detail:l.newValue?.detail || l.entityId || '' })),
     notifications:notifications.map(x => ({ id:x.id, title:x.title, body:x.body, at:x.createdAt.toISOString(), unread:!x.readAt }))

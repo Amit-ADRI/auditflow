@@ -16,8 +16,8 @@ npm run dev
 
 Open `http://localhost:5173` and sign in (password `Audit@123` unless changed in `.env`):
 
-- Manager: `manager@auditflow.in`
-- Doctors: `doctor@auditflow.in`, `vikram.mehta@auditflow.in`, `neha.iyer@auditflow.in`, `arjun.rao@auditflow.in`
+- Manager: `manager@bsss.in`
+- Doctors: `doctor@bsss.in`, `vikram.mehta@bsss.in`, `neha.iyer@bsss.in`, `arjun.rao@bsss.in`
 
 Managers add more doctors on the *Doctors* page with an email and a temporary password; each doctor signs in with their own account. Deactivating a doctor signs them out and blocks sign-in.
 
@@ -50,7 +50,7 @@ CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
 ```
 
-Otherwise they are saved in `storage/uploads/` on the server. The active provider is shown by `GET /api/health` and in the server startup log.
+In Cloudinary, new files are stored as authenticated assets and opened through a signed link that expires after 5 minutes. Otherwise they are saved in `storage/uploads/` on the server. The active provider is shown by `GET /api/health` and in the server startup log.
 
 ## How the audit flow works
 
@@ -89,7 +89,7 @@ The *Audit remarks* and *Action suggested* options can be changed on the *Master
 
 ## Excel upload
 
-`.xlsx`, `.xls` and `.csv` files are accepted. Case ID headings: `Case ID`, `caseId` or `CaseID`. Rows with a missing ID, a duplicate ID, or an ID already in the system are skipped and counted in the preview.
+`.xlsx`, `.xls` and `.csv` files are accepted. Case ID headings: `Case ID`, `caseId` or `CaseID`. Rows with a missing ID, a duplicate ID, an ID already in the system, or an amount too large to store (1,000,000,000,000 or more) are skipped and counted in the preview. Dates in CSV files are read as dd/mm/yyyy.
 
 Add a `Case Date` column (also accepted: `Audit Date`, `Date`, `Admission Date`) so cases can be filtered by year and month. Excel dates, `yyyy-mm-dd` and `dd/mm/yyyy` are supported. Without a date column, the upload date is used.
 
